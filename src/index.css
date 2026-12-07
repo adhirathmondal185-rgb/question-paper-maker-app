@@ -1,0 +1,209 @@
+@import url('https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Noto+Serif+Bengali:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;500;600;700&family=Baloo+Da+2:wght@400;500;600;700;800&family=Anek+Bangla:wght@400;500;600;700&family=Tiro+Bangla&family=Lora:ital,wght@0,400;0,600;1,400&display=swap');
+@import "tailwindcss";
+@import "katex/dist/katex.min.css";
+
+@layer base {
+  html, body {
+    overflow-x: hidden;
+    max-width: 100vw;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    font-family: 'Hind Siliguri', 'Anek Bangla', 'Inter', system-ui, -apple-system, sans-serif;
+    -webkit-text-size-adjust: 100%;
+  }
+  
+  code, pre, .font-mono {
+    font-family: 'JetBrains Mono', monospace;
+  }
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(241, 245, 249, 0.9);
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(15, 41, 66, 0.25);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(15, 41, 66, 0.5);
+}
+
+/* KaTeX styling refinements - Responsive & Mobile-friendly */
+.katex-display {
+  margin: 0.5em 0 !important;
+  max-width: 100% !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  -webkit-overflow-scrolling: touch;
+  padding: 0.35rem 0.25rem;
+}
+
+.katex {
+  font-size: 1.05em;
+  color: #e2e8f0;
+  max-width: 100%;
+}
+
+.math-rendered {
+  display: inline;
+  max-width: 100%;
+  word-break: break-word;
+  overflow-wrap: break-word;
+  white-space: normal;
+}
+
+/* High-Fidelity Academic Fraction & Radical Typography (লব উপরে, হর নিচে এবং সম্পূর্ণ রুট চিহ্ন) */
+.inline-fraction {
+  display: inline-block !important;
+  vertical-align: middle !important;
+  text-align: center !important;
+  line-height: 1 !important;
+  padding: 0 2px !important;
+  margin: 0 2px !important;
+  user-select: none;
+  white-space: nowrap !important;
+}
+
+.inline-fraction .fraction-num {
+  display: block !important;
+  font-size: 0.84em !important;
+  line-height: 1.15 !important;
+  border-bottom: 1.3px solid currentColor !important;
+  padding: 1px 3px 2px 3px !important;
+  text-align: center !important;
+}
+
+.inline-fraction .fraction-num.fraction-num-sup {
+  line-height: 1.25 !important;
+  padding: 4px 3px 2.5px 3px !important;
+}
+
+.inline-fraction .fraction-denom {
+  display: block !important;
+  font-size: 0.84em !important;
+  line-height: 1.15 !important;
+  padding: 2.5px 3px 1px 3px !important;
+  text-align: center !important;
+}
+
+.inline-fraction .fraction-denom.fraction-denom-sup {
+  line-height: 1.3 !important;
+  padding: 6px 3px 1.5px 3px !important;
+}
+
+.math-radical {
+  display: inline-flex !important;
+  align-items: stretch !important;
+  vertical-align: middle !important;
+  line-height: 1.12 !important;
+  margin: 0 2px !important;
+  padding-top: 1px !important;
+  padding-bottom: 1px !important;
+  white-space: nowrap !important;
+}
+
+.math-radical-symbol {
+  width: 0.64em !important;
+  min-width: 8px !important;
+  min-height: 1.18em !important;
+  height: auto !important;
+  display: block !important;
+  overflow: visible !important;
+  flex-shrink: 0 !important;
+  margin-right: -0.6px !important;
+}
+
+.math-radicand {
+  display: inline-block !important;
+  border-top: 1.45px solid currentColor !important;
+  padding: 1.5px 3px 0 2px !important;
+  line-height: 1.12 !important;
+}
+
+/* Print Stylesheet for Question Papers */
+@media print {
+  body, html {
+    background: #ffffff !important;
+    color: #000000 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .no-print,
+  .print\:hidden,
+  [data-no-print="true"],
+  header,
+  nav,
+  footer,
+  button,
+  .tab-bar,
+  .ad-banner,
+  .admob-container {
+    display: none !important;
+    visibility: hidden !important;
+  }
+
+  #question-paper-render-target,
+  #saved-paper-render-target,
+  .printable-paper-sheet {
+    box-shadow: none !important;
+    border: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .a4-page-sheet {
+    box-shadow: none !important;
+    page-break-after: always !important;
+    break-after: page !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    box-sizing: border-box !important;
+  }
+
+  .a4-page-sheet:last-child {
+    page-break-after: auto !important;
+    break-after: auto !important;
+  }
+}
+
+/* Academic Studio Aesthetic Utilities */
+.glass-panel {
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(226, 232, 240, 0.9);
+}
+
+.academic-hero-grid {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+.academic-surface-dots {
+  background-image: radial-gradient(rgba(15, 41, 66, 0.06) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+.card-hover-lift {
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease;
+}
+
+.card-hover-lift:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 28px -8px rgba(15, 41, 66, 0.1), 0 4px 10px -4px rgba(15, 41, 66, 0.05);
+}
+
+

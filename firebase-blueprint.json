@@ -1,0 +1,387 @@
+{
+  "entities": {
+    "UserPublicProfile": {
+      "title": "UserPublicProfile",
+      "description": "Core non-PII user account metadata for Question Paper Maker across Web and Android.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "role": {
+          "type": "string",
+          "enum": ["teacher", "admin"]
+        },
+        "language": {
+          "type": "string",
+          "enum": ["bn", "en"]
+        },
+        "platform": {
+          "type": "string",
+          "enum": ["web", "android"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "role", "language", "platform", "createdAt", "updatedAt"]
+    },
+    "UserPrivateProfile": {
+      "title": "UserPrivateProfile",
+      "description": "Strictly owner/admin-isolated PII and institutional profile (school name, email, phone, address, FCM push token).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "schoolName": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "subHeading": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 250
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "teacherName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "headerFormat": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "bannerColorMode": {
+          "type": "string",
+          "enum": ["bw", "color"]
+        },
+        "logoUrl": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "fcmToken": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "email", "schoolName", "createdAt", "updatedAt"]
+    },
+    "CloudQuestionPaper": {
+      "title": "CloudQuestionPaper",
+      "description": "Synchronized question paper document shared seamlessly between Vercel Web and Capacitor Android.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "examName": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "classLevel": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "subject": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "fullMarks": {
+          "type": "number"
+        },
+        "examDate": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "duration": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "templateId": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "instructions": {
+          "type": "array"
+        },
+        "sections": {
+          "type": "array"
+        },
+        "questionsMap": {
+          "type": "object"
+        },
+        "schoolProfile": {
+          "type": "object"
+        },
+        "settings": {
+          "type": "object"
+        },
+        "pdfUrl": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "examName",
+        "classLevel",
+        "subject",
+        "fullMarks",
+        "templateId",
+        "sections",
+        "questionsMap",
+        "schoolProfile",
+        "settings",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudQuestion": {
+      "title": "CloudQuestion",
+      "description": "Individual question item synced in the teacher's cloud Question Bank.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 3000
+        },
+        "type": {
+          "type": "string",
+          "enum": ["mcq", "very_short", "short", "long", "true_false", "fill_blank"]
+        },
+        "marks": {
+          "type": "number"
+        },
+        "options": {
+          "type": "array"
+        },
+        "correctAnswer": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "chapter": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "subject": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "classLevel": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "difficulty": {
+          "type": "string",
+          "enum": ["Easy", "Medium", "Hard"]
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "text", "type", "marks", "subject", "classLevel", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted server-enforced RBAC record granting administrator permissions.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "grantedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "grantedBy", "createdAt"]
+    },
+    "AppGlobalConfig": {
+      "title": "AppGlobalConfig",
+      "description": "Admin-managed app configuration (announcements, monetization toggles, minimum Android version).",
+      "type": "object",
+      "properties": {
+        "bannerEnabled": {
+          "type": "boolean"
+        },
+        "interstitialEnabled": {
+          "type": "boolean"
+        },
+        "rewardedEnabled": {
+          "type": "boolean"
+        },
+        "announcementBn": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "announcementEn": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "minAndroidVersion": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["bannerEnabled", "interstitialEnabled", "rewardedEnabled", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "ClientCrashLog": {
+      "title": "ClientCrashLog",
+      "description": "Immutable client crash and runtime diagnostic report from Web or Android.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "platform": {
+          "type": "string",
+          "enum": ["web", "android"]
+        },
+        "appVersion": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "stack": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "screen": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "platform", "appVersion", "message", "screen", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPublicProfile" },
+      "description": "Non-PII user account profile document."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateProfile" },
+      "description": "Strictly isolated PII, school profile, and Android FCM push token."
+    },
+    "/users/{userId}/papers/{paperId}": {
+      "schema": { "$ref": "#/entities/CloudQuestionPaper" },
+      "description": "User's cloud-synced question papers across Web and Android."
+    },
+    "/users/{userId}/questions/{questionId}": {
+      "schema": { "$ref": "#/entities/CloudQuestion" },
+      "description": "User's cloud-synced question bank items."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted RBAC administrator registry."
+    },
+    "/appConfig/{configId}": {
+      "schema": { "$ref": "#/entities/AppGlobalConfig" },
+      "description": "Admin-managed global app settings and announcements."
+    },
+    "/crashLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ClientCrashLog" },
+      "description": "Immutable crash and diagnostic error reports."
+    }
+  }
+}

@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+    <meta http-equiv="Pragma" content="no-cache" />
+    <meta http-equiv="Expires" content="0" />
+    <title>Question Paper Maker – প্রশ্নপত্র নির্মাতা</title>
+    <meta name="description" content="মুদ্রিত বা হাতে লেখা প্রশ্নপত্রের ছবি তুলে বা নিজে লিখে স্কুল-কলেজের জন্য প্রফেশনাল প্রশ্নপত্র তৈরির সম্পূর্ণ প্ল্যাটফর্ম।" />
+    <meta name="keywords" content="question paper maker, exam paper maker, question generator, school test maker, question bank, প্রশ্নপত্র তৈরি" />
+    <meta name="author" content="Question Paper Maker" />
+    <meta name="robots" content="index, follow" />
+    <meta property="og:title" content="Question Paper Maker – প্রশ্নপত্র নির্মাতা" />
+    <meta property="og:description" content="মুদ্রিত বা হাতে লেখা প্রশ্নপত্রের ছবি তুলে বা নিজে লিখে স্কুল-কলেজের জন্য প্রফেশনাল প্রশ্নপত্র তৈরির সম্পূর্ণ প্ল্যাটফর্ম।" />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="/pwa-512x512.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Question Paper Maker" />
+    <meta name="twitter:description" content="স্কুল ও কলেজের প্রশ্নপত্র তৈরি এবং এক্সাম প্রিন্ট প্ল্যাটফর্ম।" />
+    <meta name="theme-color" content="#0F2942" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Question Paper Maker" />
+    <meta name="application-name" content="Question Paper Maker" />
+    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/pwa-192x192.png" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/pwa-512x512.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+Bengali:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+Bengali:wght@400;500;600;700&family=Hind+Siliguri:wght@400;500;600;700&family=Baloo+Da+2:wght@400;500;600;700;800&family=Anek+Bangla:wght@400;500;600;700&family=Tiro+Bangla&family=Lora:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+      @font-face {
+        font-family: 'Hind Siliguri';
+        font-style: normal;
+        font-weight: 400;
+        font-display: swap;
+        src: url('/fonts/HindSiliguri-Regular.ttf') format('truetype');
+      }
+      @font-face {
+        font-family: 'Hind Siliguri';
+        font-style: normal;
+        font-weight: 700;
+        font-display: swap;
+        src: url('/fonts/HindSiliguri-Bold.ttf') format('truetype');
+      }
+      @font-face {
+        font-family: 'Noto Serif Bengali';
+        font-style: normal;
+        font-weight: 400;
+        font-display: swap;
+        src: url('/fonts/NotoSerifBengali-Regular.ttf') format('truetype');
+      }
+      @font-face {
+        font-family: 'Noto Serif Bengali';
+        font-style: normal;
+        font-weight: 700;
+        font-display: swap;
+        src: url('/fonts/NotoSerifBengali-Bold.ttf') format('truetype');
+      }
+      @font-face {
+        font-family: 'Noto Sans Bengali';
+        font-style: normal;
+        font-weight: 400;
+        font-display: swap;
+        src: url('/fonts/NotoSansBengali-Regular.ttf') format('truetype');
+      }
+      @font-face {
+        font-family: 'Noto Sans Bengali';
+        font-style: normal;
+        font-weight: 700;
+        font-display: swap;
+        src: url('/fonts/NotoSansBengali-Bold.ttf') format('truetype');
+      }
+      @font-face {
+        font-family: 'Baloo Da 2';
+        font-style: normal;
+        font-weight: 400;
+        font-display: swap;
+        src: url('/fonts/BalooDa2-Regular.ttf') format('truetype');
+      }
+      @font-face {
+        font-family: 'Baloo Da 2';
+        font-style: normal;
+        font-weight: 700;
+        font-display: swap;
+        src: url('/fonts/BalooDa2-Bold.ttf') format('truetype');
+      }
+      @font-face {
+        font-family: 'Anek Bangla';
+        font-style: normal;
+        font-weight: 400;
+        font-display: swap;
+        src: url('/fonts/AnekBangla-Regular.ttf') format('truetype');
+      }
+      @font-face {
+        font-family: 'Anek Bangla';
+        font-style: normal;
+        font-weight: 700;
+        font-display: swap;
+        src: url('/fonts/AnekBangla-Bold.ttf') format('truetype');
+      }
+      @font-face {
+        font-family: 'Tiro Bangla';
+        font-style: normal;
+        font-weight: 400;
+        font-display: swap;
+        src: url('/fonts/TiroBangla-Regular.ttf') format('truetype');
+      }
+      @font-face {
+        font-family: 'Inter';
+        font-style: normal;
+        font-weight: 400;
+        font-display: swap;
+        src: url('/fonts/Inter-Regular.ttf') format('truetype');
+      }
+      @font-face {
+        font-family: 'Inter';
+        font-style: normal;
+        font-weight: 700;
+        font-display: swap;
+        src: url('/fonts/Inter-Bold.ttf') format('truetype');
+      }
+      @font-face {
+        font-family: 'Plus Jakarta Sans';
+        font-style: normal;
+        font-weight: 400;
+        font-display: swap;
+        src: url('/fonts/PlusJakartaSans-Regular.ttf') format('truetype');
+      }
+      @font-face {
+        font-family: 'Plus Jakarta Sans';
+        font-style: normal;
+        font-weight: 700;
+        font-display: swap;
+        src: url('/fonts/PlusJakartaSans-Bold.ttf') format('truetype');
+      }
+    </style>
+  </head>
+  <body class="bg-[#F6F7F9] text-slate-900 antialiased selection:bg-[#0F2942] selection:text-white min-h-screen">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+

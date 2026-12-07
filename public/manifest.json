@@ -1,0 +1,39 @@
+{
+  "id": "/",
+  "name": "Question Paper Maker – প্রশ্নপত্র নির্মাতা",
+  "short_name": "Question Paper Maker",
+  "description": "মুদ্রিত বা হাতে লেখা প্রশ্নপত্রের ছবি তুলে বা নিজে লিখে স্কুল-কলেজের জন্য প্রফেশনাল প্রশ্নপত্র তৈরির সম্পূর্ণ অ্যাপ।",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F6F7F9",
+  "theme_color": "#0F2942",
+  "categories": ["education", "productivity", "utilities"],
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

@@ -1,0 +1,399 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Pillar 0: Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // Global Hardened Helper Primitives
+    // =========================================================================
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'im6291436@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function parentUserExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    // =========================================================================
+    // Entity Validation Blueprints (Anti-Update-Gap)
+    // =========================================================================
+    function isValidUserPublicProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'language', 'platform', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'photoURL', 'role', 'language', 'platform', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.uid == userId &&
+        data.displayName is string && data.displayName.size() <= 120 &&
+        (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500)) &&
+        data.role is string && data.role in ['teacher', 'admin'] &&
+        data.language is string && data.language in ['bn', 'en'] &&
+        data.platform is string && data.platform in ['web', 'android'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateProfile(data, userId) {
+      return data.keys().hasAll(['ownerId', 'email', 'schoolName', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'ownerId', 'email', 'schoolName', 'subHeading', 'address', 'phone',
+          'teacherName', 'headerFormat', 'bannerColorMode', 'logoUrl', 'fcmToken',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == userId &&
+        data.email is string && data.email.size() <= 254 &&
+        data.schoolName is string && data.schoolName.size() <= 180 &&
+        (!('subHeading' in data) || (data.subHeading is string && data.subHeading.size() <= 200)) &&
+        (!('address' in data) || (data.address is string && data.address.size() <= 250)) &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
+        (!('teacherName' in data) || (data.teacherName is string && data.teacherName.size() <= 120)) &&
+        (!('headerFormat' in data) || (data.headerFormat is string && data.headerFormat.size() <= 60)) &&
+        (!('bannerColorMode' in data) || (data.bannerColorMode is string && data.bannerColorMode in ['bw', 'color'])) &&
+        (!('logoUrl' in data) || (data.logoUrl is string && data.logoUrl.size() <= 1000)) &&
+        (!('fcmToken' in data) || (data.fcmToken is string && data.fcmToken.size() <= 512)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCloudQuestionPaper(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'examName', 'classLevel', 'subject', 'fullMarks',
+          'templateId', 'sections', 'questionsMap', 'schoolProfile', 'settings',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'title', 'examName', 'classLevel', 'subject', 'fullMarks',
+          'examDate', 'duration', 'templateId', 'instructions', 'sections',
+          'questionsMap', 'schoolProfile', 'settings', 'pdfUrl', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == userId &&
+        data.title is string && data.title.size() <= 200 &&
+        data.examName is string && data.examName.size() <= 200 &&
+        data.classLevel is string && data.classLevel.size() <= 80 &&
+        data.subject is string && data.subject.size() <= 120 &&
+        data.fullMarks is number && data.fullMarks >= 0 && data.fullMarks <= 1000 &&
+        (!('examDate' in data) || (data.examDate is string && data.examDate.size() <= 60)) &&
+        (!('duration' in data) || (data.duration is string && data.duration.size() <= 80)) &&
+        data.templateId is string && data.templateId.size() <= 60 &&
+        (!('instructions' in data) || (data.instructions is list && data.instructions.size() <= 20 && (data.instructions.size() == 0 || data.instructions[0] is string))) &&
+        data.sections is list && data.sections.size() <= 30 && (data.sections.size() == 0 || data.sections[0] is map) &&
+        data.questionsMap is map && data.questionsMap.size() <= 200 &&
+        data.schoolProfile is map && data.schoolProfile.size() <= 25 &&
+        data.settings is map && data.settings.size() <= 50 &&
+        (!('pdfUrl' in data) || (data.pdfUrl is string && data.pdfUrl.size() <= 1000)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCloudQuestion(data, userId) {
+      return data.keys().hasAll(['ownerId', 'text', 'type', 'marks', 'subject', 'classLevel', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'ownerId', 'text', 'type', 'marks', 'options', 'correctAnswer',
+          'chapter', 'subject', 'classLevel', 'difficulty', 'imageUrl',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == userId &&
+        data.text is string && data.text.size() >= 1 && data.text.size() <= 3000 &&
+        data.type is string && data.type in ['mcq', 'very_short', 'short', 'long', 'true_false', 'fill_blank'] &&
+        data.marks is number && data.marks >= 0 && data.marks <= 200 &&
+        (!('options' in data) || (data.options is list && data.options.size() <= 8 && (data.options.size() == 0 || data.options[0] is string))) &&
+        (!('correctAnswer' in data) || (data.correctAnswer is string && data.correctAnswer.size() <= 500)) &&
+        (!('chapter' in data) || (data.chapter is string && data.chapter.size() <= 160)) &&
+        data.subject is string && data.subject.size() <= 120 &&
+        data.classLevel is string && data.classLevel.size() <= 80 &&
+        (!('difficulty' in data) || (data.difficulty is string && data.difficulty in ['Easy', 'Medium', 'Hard'])) &&
+        (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 1000)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'grantedBy', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'grantedBy', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.uid == userId &&
+        data.email is string && data.email.size() <= 254 &&
+        isValidId(data.grantedBy) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAppGlobalConfig(data) {
+      return data.keys().hasAll(['bannerEnabled', 'interstitialEnabled', 'rewardedEnabled', 'updatedBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'bannerEnabled', 'interstitialEnabled', 'rewardedEnabled',
+          'announcementBn', 'announcementEn', 'minAndroidVersion',
+          'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.bannerEnabled is bool &&
+        data.interstitialEnabled is bool &&
+        data.rewardedEnabled is bool &&
+        (!('announcementBn' in data) || (data.announcementBn is string && data.announcementBn.size() <= 400)) &&
+        (!('announcementEn' in data) || (data.announcementEn is string && data.announcementEn.size() <= 400)) &&
+        (!('minAndroidVersion' in data) || (data.minAndroidVersion is string && data.minAndroidVersion.size() <= 20)) &&
+        isValidId(data.updatedBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidClientCrashLog(data) {
+      return data.keys().hasAll(['userId', 'platform', 'appVersion', 'message', 'screen', 'createdAt']) &&
+        data.keys().hasOnly(['userId', 'platform', 'appVersion', 'message', 'stack', 'screen', 'createdAt']) &&
+        isValidId(data.userId) &&
+        data.userId == request.auth.uid &&
+        data.platform is string && data.platform in ['web', 'android'] &&
+        data.appVersion is string && data.appVersion.size() <= 40 &&
+        data.message is string && data.message.size() <= 1000 &&
+        (!('stack' in data) || (data.stack is string && data.stack.size() <= 4000)) &&
+        data.screen is string && data.screen.size() <= 100 &&
+        data.createdAt is timestamp;
+    }
+
+    // =========================================================================
+    // Collection 1: /users/{userId} (Non-PII Account Metadata)
+    // =========================================================================
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isSignedIn() && isAdmin();
+
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserPublicProfile(incoming(), userId) &&
+        incoming().role == 'teacher' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidUserPublicProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'role', 'language', 'platform', 'updatedAt'])
+          ) ||
+          (
+            isOwner(userId) &&
+            incoming().role == existing().role &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'language', 'platform', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isVerifiedUser() && isValidId(userId) && isAdmin();
+
+      // =======================================================================
+      // Subcollection 1A: /users/{userId}/private/{docId} (Strict PII & FCM)
+      // =======================================================================
+      match /private/{docId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+        allow list: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin()) && resource.data.ownerId == userId;
+
+        allow create: if isVerifiedUser() &&
+          isValidId(userId) &&
+          isValidId(docId) &&
+          isOwner(userId) &&
+          isValidUserPrivateProfile(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          parentUserExists(userId);
+
+        allow update: if isVerifiedUser() &&
+          isValidId(userId) &&
+          isValidId(docId) &&
+          isValidUserPrivateProfile(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          parentUserExists(userId) && (
+            isAdmin() ||
+            (
+              isOwner(userId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'email', 'schoolName', 'subHeading', 'address', 'phone',
+                'teacherName', 'headerFormat', 'bannerColorMode', 'logoUrl', 'fcmToken', 'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isVerifiedUser() && isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+      }
+
+      // =======================================================================
+      // Subcollection 1B: /users/{userId}/papers/{paperId} (Synced Papers)
+      // =======================================================================
+      match /papers/{paperId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(paperId) && (isOwner(userId) || isAdmin());
+        allow list: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin()) && resource.data.ownerId == userId;
+
+        allow create: if isVerifiedUser() &&
+          isValidId(userId) &&
+          isValidId(paperId) &&
+          isOwner(userId) &&
+          isValidCloudQuestionPaper(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          parentUserExists(userId);
+
+        allow update: if isVerifiedUser() &&
+          isValidId(userId) &&
+          isValidId(paperId) &&
+          isValidCloudQuestionPaper(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          parentUserExists(userId) && (
+            isAdmin() ||
+            (
+              isOwner(userId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'title', 'examName', 'classLevel', 'subject', 'fullMarks',
+                'examDate', 'duration', 'templateId', 'instructions', 'sections',
+                'questionsMap', 'schoolProfile', 'settings', 'pdfUrl', 'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isVerifiedUser() && isValidId(userId) && isValidId(paperId) && (isOwner(userId) || isAdmin());
+      }
+
+      // =======================================================================
+      // Subcollection 1C: /users/{userId}/questions/{questionId} (Question Bank)
+      // =======================================================================
+      match /questions/{questionId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(questionId) && (isOwner(userId) || isAdmin());
+        allow list: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin()) && resource.data.ownerId == userId;
+
+        allow create: if isVerifiedUser() &&
+          isValidId(userId) &&
+          isValidId(questionId) &&
+          isOwner(userId) &&
+          isValidCloudQuestion(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          parentUserExists(userId);
+
+        allow update: if isVerifiedUser() &&
+          isValidId(userId) &&
+          isValidId(questionId) &&
+          isValidCloudQuestion(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          parentUserExists(userId) && (
+            isAdmin() ||
+            (
+              isOwner(userId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'text', 'type', 'marks', 'options', 'correctAnswer',
+                'chapter', 'subject', 'classLevel', 'difficulty', 'imageUrl', 'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isVerifiedUser() && isValidId(userId) && isValidId(questionId) && (isOwner(userId) || isAdmin());
+      }
+    }
+
+    // =========================================================================
+    // Collection 2: /admins/{userId} (Trusted RBAC Registry)
+    // =========================================================================
+    match /admins/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isSignedIn() && isAdmin();
+
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidAdminRecord(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        isAdmin();
+
+      allow update: if false;
+      allow delete: if isVerifiedUser() && isValidId(userId) && isAdmin();
+    }
+
+    // =========================================================================
+    // Collection 3: /appConfig/{configId} (Admin-Managed Global Config)
+    // =========================================================================
+    match /appConfig/{configId} {
+      allow get: if isSignedIn() && isValidId(configId);
+      allow list: if false;
+
+      allow create: if isVerifiedUser() &&
+        isValidId(configId) &&
+        isValidAppGlobalConfig(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+
+      allow update: if isVerifiedUser() &&
+        isValidId(configId) &&
+        isValidAppGlobalConfig(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'bannerEnabled', 'interstitialEnabled', 'rewardedEnabled',
+          'announcementBn', 'announcementEn', 'minAndroidVersion',
+          'updatedBy', 'updatedAt'
+        ]);
+
+      allow delete: if isVerifiedUser() && isValidId(configId) && isAdmin();
+    }
+
+    // =========================================================================
+    // Collection 4: /crashLogs/{logId} (Immutable Web/Android Error Reports)
+    // =========================================================================
+    match /crashLogs/{logId} {
+      allow get: if isSignedIn() && isValidId(logId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+
+      allow create: if isVerifiedUser() &&
+        isValidId(logId) &&
+        isValidClientCrashLog(incoming()) &&
+        incoming().createdAt == request.time;
+
+      allow update: if false;
+      allow delete: if isVerifiedUser() && isValidId(logId) && isAdmin();
+    }
+  }
+}

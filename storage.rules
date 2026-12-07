@@ -1,0 +1,32 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Global default-deny
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    // User-scoped school logos, scanned question images, and generated PDFs
+    match /users/{userId}/{folder}/{fileName} {
+      allow read: if request.auth != null && (
+        request.auth.uid == userId ||
+        (request.auth.token.email_verified == true && request.auth.token.email == 'im6291436@gmail.com')
+      );
+
+      allow write: if request.auth != null &&
+        request.auth.token.email_verified == true &&
+        request.auth.uid == userId &&
+        folder in ['logos', 'pdfs', 'scans'] &&
+        request.resource.size <= 10 * 1024 * 1024 &&
+        (
+          request.resource.contentType.matches('image/.*') ||
+          request.resource.contentType == 'application/pdf'
+        );
+
+      allow delete: if request.auth != null &&
+        request.auth.token.email_verified == true &&
+        request.auth.uid == userId;
+    }
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "name": "Question Paper Maker – প্রশ্নপত্র নির্মাতা",
+  "description": "মুদ্রিত বা হাতে লেখা প্রশ্নপত্রের ছবি তুলে বা নিজে লিখে স্কুল-কলেজের জন্য প্রফেশনাল প্রশ্নপত্র তৈরির সম্পূর্ণ অ্যাপ। কাস্টম হেডার ও ১ ক্লিকে প্রিন্ট-রেডি PDF ডাউনলোড।",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
+
