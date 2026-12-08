@@ -19,7 +19,7 @@ function extractJsonFromText(rawText: string) {
 
 function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
+    const timer = setTimeout(() => reject(new Error(`${label}:timeout`)), ms);
     promise.then(
       (val) => {
         clearTimeout(timer);
@@ -33,14 +33,61 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
   });
 }
 
+async function callModel(
+  ai: GoogleGenAI,
+  modelId: string,
+  parts: any[],
+  timeoutMs: number,
+  disableThinking: boolean,
+  attemptLog: string[]
+): Promise<{ model: string; text: string }> {
+  const config: any = {
+    responseMimeType: 'application/json',
+    temperature: 0.1,
+  };
+  if (disableThinking) {
+    config.thinkingConfig = { thinkingBudget: 0 };
+  }
+  try {
+    const response = await withTimeout(
+      ai.models.generateContent({
+        model: modelId,
+        contents: { parts },
+        config,
+      }),
+      timeoutMs,
+      modelId
+    );
+    const text = response?.text || '';
+    if (!text.trim()) {
+      throw new Error(`${modelId}:empty`);
+    }
+    return { model: modelId, text };
+  } catch (err: any) {
+    const msg = String(err?.message || err);
+    const codeMatch = msg.match(/\b(400|401|403|404|429|500|503|504)\b/);
+    const tag = codeMatch ? codeMatch[1] : msg.includes('timeout') ? 'timeout' : 'err';
+    attemptLog.push(`${modelId}:${tag}`);
+    throw err;
+  }
+}
+
 export default async function handler(req: any, res: any) {
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Accept, X-Requested-With');
   res.setHeader('Cache-Control', 'no-store');
 
   if (req.method === 'OPTIONS') {
     return res.status(204).end();
+  }
+
+  if (req.method === 'GET') {
+    return res.status(200).json({
+      ok: true,
+      hasApiKey: Boolean(process.env.GEMINI_API_KEY),
+      version: 'ocr-race-v2',
+    });
   }
 
   if (req.method !== 'POST') {
@@ -150,74 +197,55 @@ Return ONLY valid compact JSON:
     parts.push({ text: promptText });
 
     const ai = new GoogleGenAI({ apiKey });
-    // Fast, supported Gemini models on separate serving pools (no deprecated 2.0 models)
-    const candidateModels: Array<{ id: string; disableThinking?: boolean; timeoutMs: number }> = [
-      { id: 'gemini-3.1-flash-lite', disableThinking: false, timeoutMs: 26000 },
-      { id: 'gemini-4-hydrogen', disableThinking: false, timeoutMs: 26000 },
-      { id: 'gemini-2.5-flash', disableThinking: true, timeoutMs: 28000 },
-      { id: 'gemini-flash-latest', disableThinking: false, timeoutMs: 26000 },
-    ];
+    const attemptLog: string[] = [];
+    let winner: { model: string; text: string } | null = null;
 
-    const startedAt = Date.now();
-    let lastError: any = null;
-    let outputText = '';
-
-    for (const candidate of candidateModels) {
-      const elapsed = Date.now() - startedAt;
-      const remainingBudget = 55000 - elapsed;
-      if (remainingBudget < 8000) break;
-
+    // Wave 1: Race fast independent serving pools in parallel (first healthy pool wins immediately!)
+    try {
+      winner = await Promise.any([
+        callModel(ai, 'gemini-2.5-flash-lite', parts, 24000, false, attemptLog),
+        callModel(ai, 'gemini-3.1-flash-lite-preview', parts, 24000, false, attemptLog),
+        callModel(ai, 'gemini-3-flash-preview', parts, 24000, false, attemptLog),
+      ]);
+    } catch {
+      // Wave 2 fallback: race standard flash pools
       try {
-        const config: any = {
-          responseMimeType: 'application/json',
-          temperature: 0.1,
-        };
-        if (candidate.disableThinking) {
-          config.thinkingConfig = { thinkingBudget: 0 };
-        }
-
-        const effectiveTimeout = Math.min(candidate.timeoutMs, remainingBudget);
-        const response = await withTimeout(
-          ai.models.generateContent({
-            model: candidate.id,
-            contents: { parts },
-            config,
-          }),
-          effectiveTimeout,
-          candidate.id
-        );
-
-        if (response?.text) {
-          outputText = response.text;
-          break;
-        }
-      } catch (err: any) {
-        console.warn(`[Vercel OCR] Model ${candidate.id} failed:`, err?.message || err);
-        lastError = err;
+        winner = await Promise.any([
+          callModel(ai, 'gemini-2.5-flash', parts, 26000, true, attemptLog),
+          callModel(ai, 'gemini-flash-lite-latest', parts, 26000, false, attemptLog),
+          callModel(ai, 'gemini-flash-latest', parts, 26000, false, attemptLog),
+        ]);
+      } catch {
+        winner = null;
       }
     }
 
-    if (!outputText) {
-      throw lastError || new Error('সার্ভার সাময়িকভাবে ব্যস্ত আছে। কয়েক সেকেন্ড পর আবার চেষ্টা করুন।');
+    if (!winner || !winner.text) {
+      const diag = attemptLog.join(', ');
+      const hasAuthIssue = diag.includes(':400') || diag.includes(':401') || diag.includes(':403');
+      const hasQuotaIssue = diag.includes(':429');
+      return res.status(hasQuotaIssue ? 429 : hasAuthIssue ? 403 : 503).json({
+        error: hasAuthIssue
+          ? `Vercel-এ দেওয়া GEMINI_API_KEY সঠিক নয় বা অকার্যকর (${diag})।`
+          : hasQuotaIssue
+            ? `আপনার Gemini API Key-এর ফ্রি লিমিট সাময়িকভাবে শেষ হয়ে গেছে। ১ মিনিট পর আবার চেষ্টা করুন (${diag})।`
+            : `AI সার্ভার ব্যস্ত আছে, কয়েক সেকেন্ড পর আবার চেষ্টা করুন (${diag})।`,
+        details: hasAuthIssue
+          ? `Vercel-এ দেওয়া GEMINI_API_KEY সঠিক নয় বা অকার্যকর (${diag})।`
+          : hasQuotaIssue
+            ? `আপনার Gemini API Key-এর ফ্রি লিমিট সাময়িকভাবে শেষ হয়ে গেছে। ১ মিনিট পর আবার চেষ্টা করুন (${diag})।`
+            : `AI সার্ভার ব্যস্ত আছে, কয়েক সেকেন্ড পর আবার চেষ্টা করুন (${diag})।`,
+        attempts: attemptLog,
+      });
     }
 
-    const parsed = extractJsonFromText(outputText);
-    return res.status(200).json({ success: true, data: parsed });
+    const parsed = extractJsonFromText(winner.text);
+    return res.status(200).json({ success: true, model: winner.model, data: parsed });
   } catch (error: any) {
     console.error('Vercel OCR error:', error);
-    const rawMsg = String(error?.message || 'Server error');
-    const isBusy =
-      rawMsg.includes('503') ||
-      rawMsg.includes('UNAVAILABLE') ||
-      rawMsg.includes('high demand') ||
-      rawMsg.includes('timed out');
-    return res.status(isBusy ? 503 : 500).json({
-      error: isBusy
-        ? 'সার্ভার এই মুহূর্তে কিছুটা ধীর আছে। অনুগ্রহ করে আবার "স্ক্যান করুন" চাপুন (অথবা ১–২ পাতা করে দিন)।'
-        : 'Failed to extract questions via OCR.',
-      details: isBusy
-        ? 'সার্ভার এই মুহূর্তে কিছুটা ধীর আছে। অনুগ্রহ করে আবার "স্ক্যান করুন" চাপুন।'
-        : rawMsg,
+    return res.status(500).json({
+      error: 'Failed to extract questions via OCR.',
+      details: String(error?.message || 'Server error'),
     });
   }
 }

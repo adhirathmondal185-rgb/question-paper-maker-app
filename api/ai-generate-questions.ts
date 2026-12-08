@@ -70,7 +70,14 @@ Return valid JSON:
 `;
 
     const ai = new GoogleGenAI({ apiKey });
-    const models = ['gemini-3.1-flash-lite', 'gemini-4-hydrogen', 'gemini-2.5-flash', 'gemini-flash-latest'];
+    const models = [
+      'gemini-2.5-flash-lite',
+      'gemini-3.1-flash-lite-preview',
+      'gemini-3-flash-preview',
+      'gemini-2.5-flash',
+      'gemini-flash-lite-latest',
+      'gemini-flash-latest',
+    ];
     let outputText = '';
     let lastError: any = null;
 
