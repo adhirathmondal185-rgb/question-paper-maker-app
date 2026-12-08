@@ -94,24 +94,21 @@ export default async function handler(req: any, res: any) {
     }
 
     const promptText = `
-You are an expert academic examiner and OCR question extractor specialized in Bengali and English exam papers.
-Carefully read and decipher all text (including Bengali handwriting, English handwriting, numbers, and symbols) in order.
-Extract every single question cleanly, preserving exact Bengali/English wording, math symbols, fractions, powers, options, and attempt limits.
+You are an expert OCR exam question extractor for Bengali and English handwritten or printed exam papers.
+Extract every question on this page accurately in order, preserving Bengali/English wording, math symbols, fractions, powers, MCQ options, and attempt limits.
 
-Context:
-Class level: ${classLevel}
-Subject: ${subject}
+Context: Class=${classLevel}, Subject=${subject}
 ${rawText ? `Input raw text:\n${rawText}` : ''}
 
 Rules:
-1. Extract header details if visible: detectedSchoolName, detectedSubHeader, detectedAddress, detectedPhone, detectedTeacherName, detectedExamName, detectedSubject, detectedClass, detectedFullMarks, detectedDuration, detectedInstructions.
-2. Categorize each question "type" into ONE of: "mcq", "very_short", "short", "long", "true_false", "fill_blank".
-3. Do NOT include leading question numbers (1., ১., (i), (ক)) in "text", and do NOT duplicate MCQ options inside "text".
+1. Extract header fields if visible (empty string "" if not visible): detectedSchoolName, detectedSubHeader, detectedAddress, detectedPhone, detectedTeacherName, detectedExamName, detectedSubject, detectedClass, detectedFullMarks, detectedDuration, detectedInstructions.
+2. Set each question "type" to ONE of: "mcq", "very_short", "short", "long", "true_false", "fill_blank".
+3. Do NOT include leading question numbers (1., ১., (i), (ক)) inside "text", and do NOT repeat MCQ options inside "text".
 4. NEVER expand single-word vocabulary items into full sentences; keep exact words written.
-5. Preserve attempt limits like "(৫টি)" or "(যেকোনো দশটি)" in section titles.
-6. Format tables as Markdown tables inside "text".
+5. Preserve attempt counts like "(৫টি)" or "(যেকোনো দশটি)" in section titles.
+6. Leave "rawExtractedText" as empty string "" for fast response.
 
-Return ONLY valid JSON:
+Return ONLY valid compact JSON:
 {
   "detectedSchoolName": "",
   "detectedSubHeader": "",
@@ -153,18 +150,23 @@ Return ONLY valid JSON:
     parts.push({ text: promptText });
 
     const ai = new GoogleGenAI({ apiKey });
-    // Separate serving pools so a 503 high-demand spike on one model immediately falls back to another fast pool
+    // Fast, supported Gemini models on separate serving pools (no deprecated 2.0 models)
     const candidateModels: Array<{ id: string; disableThinking?: boolean; timeoutMs: number }> = [
-      { id: 'gemini-2.5-flash', disableThinking: true, timeoutMs: 22000 },
-      { id: 'gemini-2.5-flash-lite', disableThinking: true, timeoutMs: 18000 },
-      { id: 'gemini-2.0-flash', disableThinking: false, timeoutMs: 18000 },
-      { id: 'gemini-flash-latest', disableThinking: true, timeoutMs: 18000 },
+      { id: 'gemini-3.1-flash-lite', disableThinking: false, timeoutMs: 26000 },
+      { id: 'gemini-4-hydrogen', disableThinking: false, timeoutMs: 26000 },
+      { id: 'gemini-2.5-flash', disableThinking: true, timeoutMs: 28000 },
+      { id: 'gemini-flash-latest', disableThinking: false, timeoutMs: 26000 },
     ];
 
+    const startedAt = Date.now();
     let lastError: any = null;
     let outputText = '';
 
     for (const candidate of candidateModels) {
+      const elapsed = Date.now() - startedAt;
+      const remainingBudget = 55000 - elapsed;
+      if (remainingBudget < 8000) break;
+
       try {
         const config: any = {
           responseMimeType: 'application/json',
@@ -174,13 +176,14 @@ Return ONLY valid JSON:
           config.thinkingConfig = { thinkingBudget: 0 };
         }
 
+        const effectiveTimeout = Math.min(candidate.timeoutMs, remainingBudget);
         const response = await withTimeout(
           ai.models.generateContent({
             model: candidate.id,
             contents: { parts },
             config,
           }),
-          candidate.timeoutMs,
+          effectiveTimeout,
           candidate.id
         );
 
@@ -203,13 +206,17 @@ Return ONLY valid JSON:
   } catch (error: any) {
     console.error('Vercel OCR error:', error);
     const rawMsg = String(error?.message || 'Server error');
-    const isBusy = rawMsg.includes('503') || rawMsg.includes('UNAVAILABLE') || rawMsg.includes('high demand');
+    const isBusy =
+      rawMsg.includes('503') ||
+      rawMsg.includes('UNAVAILABLE') ||
+      rawMsg.includes('high demand') ||
+      rawMsg.includes('timed out');
     return res.status(isBusy ? 503 : 500).json({
       error: isBusy
-        ? 'AI সার্ভার এই মুহূর্তে অতিরিক্ত ব্যস্ত আছে। ৫–১০ সেকেন্ড পর আবার চেষ্টা করুন।'
+        ? 'সার্ভার এই মুহূর্তে কিছুটা ধীর আছে। অনুগ্রহ করে আবার "স্ক্যান করুন" চাপুন (অথবা ১–২ পাতা করে দিন)।'
         : 'Failed to extract questions via OCR.',
       details: isBusy
-        ? 'AI সার্ভার এই মুহূর্তে অতিরিক্ত ব্যস্ত আছে। ৫–১০ সেকেন্ড পর আবার চেষ্টা করুন।'
+        ? 'সার্ভার এই মুহূর্তে কিছুটা ধীর আছে। অনুগ্রহ করে আবার "স্ক্যান করুন" চাপুন।'
         : rawMsg,
     });
   }

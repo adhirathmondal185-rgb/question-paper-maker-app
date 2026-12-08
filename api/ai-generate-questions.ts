@@ -70,14 +70,14 @@ Return valid JSON:
 `;
 
     const ai = new GoogleGenAI({ apiKey });
-    const models = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash', 'gemini-flash-latest'];
+    const models = ['gemini-3.1-flash-lite', 'gemini-4-hydrogen', 'gemini-2.5-flash', 'gemini-flash-latest'];
     let outputText = '';
     let lastError: any = null;
 
     for (const model of models) {
       try {
         const config: any = { responseMimeType: 'application/json' };
-        if (model.includes('2.5') || model.includes('latest')) {
+        if (model === 'gemini-2.5-flash') {
           config.thinkingConfig = { thinkingBudget: 0 };
         }
         const response = await ai.models.generateContent({

@@ -210,7 +210,19 @@ export const ScanPaperScreen: React.FC<ScanPaperScreenProps> = ({
           data: img.base64,
           mimeType: img.mimeType,
         }));
-        ocrResult = await extractQuestionsFromImages(payload, classLevel, subject);
+        ocrResult = await extractQuestionsFromImages(
+          payload,
+          classLevel,
+          subject,
+          (current, total) => {
+            setScanStep(current === 1 ? 2 : 3);
+            setStatusMessage(
+              isBn
+                ? `পাতা ${current} / ${total} স্ক্যান ও প্রশ্ন শনাক্ত করা হচ্ছে...`
+                : `Scanning page ${current} of ${total}...`
+            );
+          }
+        );
       } else {
         ocrResult = parseQuestionsFromRawTextFallback(rawText, classLevel, subject);
       }

@@ -189,7 +189,8 @@ function mergeOcrResults(results: ExtractedOcrResult[]): ExtractedOcrResult {
 export async function extractQuestionsFromImages(
   images: ImageInputItem[],
   classLevel: string = 'Class 10',
-  subject: string = 'General'
+  subject: string = 'General',
+  onPageProgress?: (currentPage: number, totalPages: number) => void
 ): Promise<ExtractedOcrResult> {
   const isCapacitorNative =
     typeof window !== 'undefined' &&
@@ -213,6 +214,9 @@ export async function extractQuestionsFromImages(
     // Scan 1 page per request so multi-page papers (2-10 pages) NEVER hit Vercel 504 timeouts
     const pageResults: ExtractedOcrResult[] = [];
     for (let i = 0; i < images.length; i++) {
+      if (onPageProgress) {
+        onPageProgress(i + 1, images.length);
+      }
       const singleRes = await callSingleOcrBatch(endpoint, [images[i]], classLevel, subject);
       pageResults.push(singleRes);
     }
