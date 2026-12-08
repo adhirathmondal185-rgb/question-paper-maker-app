@@ -8,7 +8,7 @@ export interface ImageInputItem {
 const BACKEND_URL_STORAGE_KEY = 'qpm_backend_url';
 const ENV_API_BASE = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
 const FALLBACK_BACKEND_ORIGIN =
-  ENV_API_BASE || 'https://ais-pre-glegq5qdvn2afn4burio42-431245731112.asia-southeast1.run.app';
+  ENV_API_BASE || 'https://question-paper-maker-app.vercel.app';
 
 export function getSavedBackendUrl(): string {
   try {
@@ -38,6 +38,154 @@ export function setSavedBackendUrl(url: string): string {
   return normalized;
 }
 
+async function callSingleOcrBatch(
+  endpoint: string,
+  images: ImageInputItem[],
+  classLevel: string,
+  subject: string
+): Promise<ExtractedOcrResult> {
+  const maxAttempts = 2;
+  let lastError: Error | null = null;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      let response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          images,
+          classLevel,
+          subject,
+        }),
+      });
+
+      if (!response.ok && response.status === 404 && endpoint === '/api/ocr-extract') {
+        response = await fetch(`${FALLBACK_BACKEND_ORIGIN}/api/ocr-extract`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            images,
+            classLevel,
+            subject,
+          }),
+        });
+      }
+
+      if (!response.ok) {
+        const errData = await response.json().catch(() => ({}));
+        const rawErr = errData.details || errData.error || `Server error (${response.status})`;
+        const isTransient = response.status === 503 || response.status === 504 || response.status === 429;
+        if (isTransient && attempt < maxAttempts) {
+          await new Promise((r) => setTimeout(r, 1500));
+          continue;
+        }
+        throw new Error(rawErr);
+      }
+
+      const data = await response.json();
+      if (data.success && data.data) {
+        return data.data as ExtractedOcrResult;
+      }
+      throw new Error('সার্ভার থেকে সঠিক ফরম্যাটে তথ্য পাওয়া যায়নি।');
+    } catch (err: any) {
+      lastError = err instanceof Error ? err : new Error(String(err));
+      const msg = lastError.message || '';
+      const isTransient =
+        msg.includes('503') || msg.includes('504') || msg.includes('high demand') || msg.includes('UNAVAILABLE');
+      if (isTransient && attempt < maxAttempts) {
+        await new Promise((r) => setTimeout(r, 1500));
+        continue;
+      }
+      throw lastError;
+    }
+  }
+
+  throw lastError || new Error('স্ক্যান করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।');
+}
+
+function mergeOcrResults(results: ExtractedOcrResult[]): ExtractedOcrResult {
+  if (results.length === 1) return results[0];
+
+  const first = results[0];
+  const mergedQuestions: ExtractedOcrResult['questions'] = [];
+  const mergedSections: NonNullable<ExtractedOcrResult['sections']> = [];
+  const mergedInstructions: string[] = [];
+  const rawTexts: string[] = [];
+
+  for (const res of results) {
+    const baseOffset = mergedQuestions.length;
+    const pageQuestions = Array.isArray(res.questions) ? res.questions : [];
+    mergedQuestions.push(...pageQuestions);
+
+    if (Array.isArray(res.sections) && res.sections.length > 0) {
+      for (const sec of res.sections) {
+        const shiftedIndices = (sec.questionIndices || [])
+          .map((idx) => idx + baseOffset)
+          .filter((idx) => idx >= 0 && idx < mergedQuestions.length);
+        if (shiftedIndices.length === 0) continue;
+
+        const cleanTitle = (sec.title || '').trim();
+        const prevSection = mergedSections[mergedSections.length - 1];
+        // If a page continues the same section title (or has an empty continuation title), merge seamlessly
+        if (
+          prevSection &&
+          (!cleanTitle ||
+            (prevSection.title && cleanTitle.toLowerCase() === prevSection.title.trim().toLowerCase()))
+        ) {
+          prevSection.questionIndices.push(...shiftedIndices);
+        } else {
+          mergedSections.push({
+            title: cleanTitle,
+            instructions: sec.instructions || '',
+            marksFormula: sec.marksFormula || '',
+            questionIndices: shiftedIndices,
+          });
+        }
+      }
+    } else if (pageQuestions.length > 0) {
+      const indices = pageQuestions.map((_, i) => baseOffset + i);
+      const prevSection = mergedSections[mergedSections.length - 1];
+      if (prevSection) {
+        prevSection.questionIndices.push(...indices);
+      } else {
+        mergedSections.push({
+          title: '',
+          instructions: '',
+          marksFormula: '',
+          questionIndices: indices,
+        });
+      }
+    }
+
+    if (Array.isArray(res.detectedInstructions)) {
+      for (const inst of res.detectedInstructions) {
+        if (inst && !mergedInstructions.includes(inst)) mergedInstructions.push(inst);
+      }
+    }
+    if (res.rawExtractedText) {
+      rawTexts.push(res.rawExtractedText);
+    }
+  }
+
+  return {
+    ...first,
+    detectedSchoolName: results.find((r) => r.detectedSchoolName)?.detectedSchoolName || first.detectedSchoolName,
+    detectedSubHeader: results.find((r) => r.detectedSubHeader)?.detectedSubHeader || first.detectedSubHeader,
+    detectedAddress: results.find((r) => r.detectedAddress)?.detectedAddress || first.detectedAddress,
+    detectedPhone: results.find((r) => r.detectedPhone)?.detectedPhone || first.detectedPhone,
+    detectedTeacherName: results.find((r) => r.detectedTeacherName)?.detectedTeacherName || first.detectedTeacherName,
+    detectedExamName: results.find((r) => r.detectedExamName)?.detectedExamName || first.detectedExamName,
+    detectedSubject: results.find((r) => r.detectedSubject)?.detectedSubject || first.detectedSubject,
+    detectedClass: results.find((r) => r.detectedClass)?.detectedClass || first.detectedClass,
+    detectedFullMarks: results.find((r) => r.detectedFullMarks)?.detectedFullMarks || first.detectedFullMarks,
+    detectedDuration: results.find((r) => r.detectedDuration)?.detectedDuration || first.detectedDuration,
+    detectedInstructions: mergedInstructions.length > 0 ? mergedInstructions : first.detectedInstructions,
+    rawExtractedText: rawTexts.join('\n\n---\n\n'),
+    sections: mergedSections.length > 0 ? mergedSections : undefined,
+    questions: mergedQuestions,
+  };
+}
+
 export async function extractQuestionsFromImages(
   images: ImageInputItem[],
   classLevel: string = 'Class 10',
@@ -62,43 +210,18 @@ export async function extractQuestionsFromImages(
       endpoint = `${FALLBACK_BACKEND_ORIGIN}/api/ocr-extract`;
     }
 
-    let response = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        images,
-        classLevel,
-        subject,
-      }),
-    });
-
-    // If relative /api/ocr-extract returns 404 on a static host, try fallback
-    if (!response.ok && response.status === 404 && endpoint === '/api/ocr-extract') {
-      response = await fetch(`${FALLBACK_BACKEND_ORIGIN}/api/ocr-extract`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          images,
-          classLevel,
-          subject,
-        }),
-      });
+    // Scan 1 page per request so multi-page papers (2-10 pages) NEVER hit Vercel 504 timeouts
+    const pageResults: ExtractedOcrResult[] = [];
+    for (let i = 0; i < images.length; i++) {
+      const singleRes = await callSingleOcrBatch(endpoint, [images[i]], classLevel, subject);
+      pageResults.push(singleRes);
     }
 
-    if (!response.ok) {
-      const errData = await response.json().catch(() => ({}));
-      throw new Error(errData.details || errData.error || `Server error (${response.status})`);
+    const merged = mergeOcrResults(pageResults);
+    if (!merged.questions || merged.questions.length === 0) {
+      throw new Error('ছবিগুলো থেকে কোনো প্রশ্ন শনাক্ত করা যায়নি। অনুগ্রহ করে আরও স্পষ্ট ও সোজা করে ছবি তুলুন।');
     }
-
-    const data = await response.json();
-    if (data.success && data.data) {
-      const result = data.data as ExtractedOcrResult;
-      if (!result.questions || result.questions.length === 0) {
-        throw new Error('ছবিগুলো থেকে কোনো প্রশ্ন শনাক্ত করা যায়নি। অনুগ্রহ করে আরও স্পষ্ট ও সোজা করে ছবি তুলুন।');
-      }
-      return result;
-    }
-    throw new Error('সার্ভার থেকে সঠিক ফরম্যাটে তথ্য পাওয়া যায়নি।');
+    return merged;
   } catch (err: any) {
     console.error('OCR Extraction failed:', err);
     const msg = String(err?.message || '');
@@ -107,9 +230,7 @@ export async function extractQuestionsFromImages(
       (msg.includes('Failed to fetch') || msg.includes('NetworkError') || msg.includes('Load failed'))
     ) {
       throw new Error(
-        configuredBase
-          ? `সার্ভার (${configuredBase}) সংযোগ পাওয়া যায়নি। ইন্টারনেট সংযোগ ও Vercel ডোমেইন যাচাই করুন।`
-          : 'Android অ্যাপে স্ক্যান চালু করতে আপনার Vercel ওয়েবসাইট লিংক যুক্ত করুন: Settings → স্ক্যান সার্ভার URL-এ আপনার Vercel লিংক (যেমন https://your-app.vercel.app) সেভ করুন।'
+        `সার্ভার (${configuredBase || FALLBACK_BACKEND_ORIGIN}) সংযোগ পাওয়া যায়নি। ইন্টারনেট সংযোগ যাচাই করে আবার চেষ্টা করুন।`
       );
     }
     throw err;

@@ -17,6 +17,22 @@ function extractJsonFromText(rawText: string) {
   }
 }
 
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
+    promise.then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
 export default async function handler(req: any, res: any) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
@@ -79,24 +95,23 @@ export default async function handler(req: any, res: any) {
 
     const promptText = `
 You are an expert academic examiner and OCR question extractor specialized in Bengali and English exam papers.
-Carefully read and decipher all text (including Bengali handwriting, English handwriting, numbers, and symbols) across all uploaded pages in order.
-Extract every single question and arrange them into a complete, clean, professional exam paper.
-Preserve exact wording, Bengali/English characters, mathematical symbols, equations, options, and numbering.
+Carefully read and decipher all text (including Bengali handwriting, English handwriting, numbers, and symbols) in order.
+Extract every single question cleanly, preserving exact Bengali/English wording, math symbols, fractions, powers, options, and attempt limits.
 
 Context:
 Class level: ${classLevel}
 Subject: ${subject}
 ${rawText ? `Input raw text:\n${rawText}` : ''}
 
-Instructions:
-1. Extract institutional details if visible: detectedSchoolName, detectedSubHeader, detectedAddress, detectedPhone, detectedTeacherName, detectedExamName, detectedSubject, detectedClass, detectedFullMarks, detectedDuration, detectedInstructions.
-2. Categorize each question type into ONE of: "mcq", "very_short", "short", "long", "true_false", "fill_blank".
-3. Do NOT include leading question numbers (1., ১., (i)) in "text", and do NOT duplicate MCQ options inside "text".
-4. Never expand single-word vocabulary questions into full sentences; keep exact words written.
+Rules:
+1. Extract header details if visible: detectedSchoolName, detectedSubHeader, detectedAddress, detectedPhone, detectedTeacherName, detectedExamName, detectedSubject, detectedClass, detectedFullMarks, detectedDuration, detectedInstructions.
+2. Categorize each question "type" into ONE of: "mcq", "very_short", "short", "long", "true_false", "fill_blank".
+3. Do NOT include leading question numbers (1., ১., (i), (ক)) in "text", and do NOT duplicate MCQ options inside "text".
+4. NEVER expand single-word vocabulary items into full sentences; keep exact words written.
 5. Preserve attempt limits like "(৫টি)" or "(যেকোনো দশটি)" in section titles.
-6. Format tables as Markdown tables and preserve math fractions/powers/square roots cleanly.
+6. Format tables as Markdown tables inside "text".
 
-Strictly return valid JSON matching:
+Return ONLY valid JSON:
 {
   "detectedSchoolName": "",
   "detectedSubHeader": "",
@@ -138,37 +153,64 @@ Strictly return valid JSON matching:
     parts.push({ text: promptText });
 
     const ai = new GoogleGenAI({ apiKey });
-    const candidateModels = ['gemini-2.5-flash', 'gemini-flash-latest'];
+    // Separate serving pools so a 503 high-demand spike on one model immediately falls back to another fast pool
+    const candidateModels: Array<{ id: string; disableThinking?: boolean; timeoutMs: number }> = [
+      { id: 'gemini-2.5-flash', disableThinking: true, timeoutMs: 22000 },
+      { id: 'gemini-2.5-flash-lite', disableThinking: true, timeoutMs: 18000 },
+      { id: 'gemini-2.0-flash', disableThinking: false, timeoutMs: 18000 },
+      { id: 'gemini-flash-latest', disableThinking: true, timeoutMs: 18000 },
+    ];
+
     let lastError: any = null;
     let outputText = '';
 
-    for (const model of candidateModels) {
+    for (const candidate of candidateModels) {
       try {
-        const response = await ai.models.generateContent({
-          model,
-          contents: { parts },
-          config: { responseMimeType: 'application/json' },
-        });
+        const config: any = {
+          responseMimeType: 'application/json',
+          temperature: 0.1,
+        };
+        if (candidate.disableThinking) {
+          config.thinkingConfig = { thinkingBudget: 0 };
+        }
+
+        const response = await withTimeout(
+          ai.models.generateContent({
+            model: candidate.id,
+            contents: { parts },
+            config,
+          }),
+          candidate.timeoutMs,
+          candidate.id
+        );
+
         if (response?.text) {
           outputText = response.text;
           break;
         }
       } catch (err: any) {
+        console.warn(`[Vercel OCR] Model ${candidate.id} failed:`, err?.message || err);
         lastError = err;
       }
     }
 
     if (!outputText) {
-      throw lastError || new Error('OCR service temporarily busy. Please try again.');
+      throw lastError || new Error('সার্ভার সাময়িকভাবে ব্যস্ত আছে। কয়েক সেকেন্ড পর আবার চেষ্টা করুন।');
     }
 
     const parsed = extractJsonFromText(outputText);
     return res.status(200).json({ success: true, data: parsed });
   } catch (error: any) {
     console.error('Vercel OCR error:', error);
-    return res.status(500).json({
-      error: 'Failed to extract questions via OCR.',
-      details: error?.message || 'Server error',
+    const rawMsg = String(error?.message || 'Server error');
+    const isBusy = rawMsg.includes('503') || rawMsg.includes('UNAVAILABLE') || rawMsg.includes('high demand');
+    return res.status(isBusy ? 503 : 500).json({
+      error: isBusy
+        ? 'AI সার্ভার এই মুহূর্তে অতিরিক্ত ব্যস্ত আছে। ৫–১০ সেকেন্ড পর আবার চেষ্টা করুন।'
+        : 'Failed to extract questions via OCR.',
+      details: isBusy
+        ? 'AI সার্ভার এই মুহূর্তে অতিরিক্ত ব্যস্ত আছে। ৫–১০ সেকেন্ড পর আবার চেষ্টা করুন।'
+        : rawMsg,
     });
   }
 }

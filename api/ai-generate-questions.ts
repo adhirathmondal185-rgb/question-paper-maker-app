@@ -70,13 +70,35 @@ Return valid JSON:
 `;
 
     const ai = new GoogleGenAI({ apiKey });
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
-      contents: promptText,
-      config: { responseMimeType: 'application/json' },
-    });
+    const models = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash', 'gemini-flash-latest'];
+    let outputText = '';
+    let lastError: any = null;
 
-    const parsed = extractJsonFromText(response.text || '{}');
+    for (const model of models) {
+      try {
+        const config: any = { responseMimeType: 'application/json' };
+        if (model.includes('2.5') || model.includes('latest')) {
+          config.thinkingConfig = { thinkingBudget: 0 };
+        }
+        const response = await ai.models.generateContent({
+          model,
+          contents: promptText,
+          config,
+        });
+        if (response?.text) {
+          outputText = response.text;
+          break;
+        }
+      } catch (err: any) {
+        lastError = err;
+      }
+    }
+
+    if (!outputText) {
+      throw lastError || new Error('AI service busy. Please retry.');
+    }
+
+    const parsed = extractJsonFromText(outputText);
     return res.status(200).json({ success: true, data: parsed });
   } catch (error: any) {
     console.error('Vercel AI question generation error:', error);
