@@ -349,7 +349,8 @@ async function generateWithFallback(
 ): Promise<string> {
   // Use high-availability models with priority on fast, stable ones
   const candidateModels = [
-    'gemini-3.8-flash',
+    'gemini-4-hydrogen',
+    'gemini-3-flash-preview',
     'gemini-3.1-flash-lite',
     'gemini-flash-latest',
   ];
@@ -360,10 +361,17 @@ async function generateWithFallback(
   for (let pass = 1; pass <= maxPasses; pass++) {
     for (const model of candidateModels) {
       try {
+        let modelConfig = config ? { ...config } : undefined;
+        if (modelConfig && model.startsWith('gemini-4-')) {
+          delete modelConfig.temperature;
+          delete modelConfig.topP;
+          delete modelConfig.topK;
+          delete modelConfig.candidateCount;
+        }
         const response = await ai.models.generateContent({
           model,
           contents,
-          ...(config ? { config } : {}),
+          ...(modelConfig ? { config: modelConfig } : {}),
         });
 
         if (response && response.text) {

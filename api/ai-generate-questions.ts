@@ -1,4 +1,4 @@
-import { GoogleGenAI } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 
 function extractJsonFromText(rawText: string) {
   try {
@@ -69,26 +69,32 @@ Return valid JSON:
 }
 `;
 
-    const ai = new GoogleGenAI({ apiKey });
-    const models = [
-      'gemini-2.5-flash-lite',
-      'gemini-3.1-flash-lite-preview',
-      'gemini-3-flash-preview',
-      'gemini-2.5-flash',
-      'gemini-flash-lite-latest',
-      'gemini-flash-latest',
+    const ai = new GoogleGenAI({
+      apiKey,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    });
+    const models: { id: string; thinkingLevel: ThinkingLevel | null }[] = [
+      { id: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.LOW },
+      { id: 'gemini-3-flash-preview', thinkingLevel: ThinkingLevel.LOW },
+      { id: 'gemini-3.1-flash-lite', thinkingLevel: ThinkingLevel.MINIMAL },
+      { id: 'gemini-3.1-flash-lite-preview', thinkingLevel: ThinkingLevel.MINIMAL },
+      { id: 'gemini-flash-latest', thinkingLevel: null },
     ];
     let outputText = '';
     let lastError: any = null;
 
-    for (const model of models) {
+    for (const m of models) {
       try {
         const config: any = { responseMimeType: 'application/json' };
-        if (model === 'gemini-2.5-flash') {
-          config.thinkingConfig = { thinkingBudget: 0 };
+        if (m.thinkingLevel) {
+          config.thinkingConfig = { thinkingLevel: m.thinkingLevel };
         }
         const response = await ai.models.generateContent({
-          model,
+          model: m.id,
           contents: promptText,
           config,
         });

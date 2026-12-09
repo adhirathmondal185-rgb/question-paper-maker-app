@@ -1,4 +1,4 @@
-import { GoogleGenAI } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 
 function extractJsonFromText(rawText: string) {
   try {
@@ -38,15 +38,14 @@ async function callModel(
   modelId: string,
   parts: any[],
   timeoutMs: number,
-  disableThinking: boolean,
+  thinkingLevel: ThinkingLevel | null,
   attemptLog: string[]
 ): Promise<{ model: string; text: string }> {
   const config: any = {
     responseMimeType: 'application/json',
-    temperature: 0.1,
   };
-  if (disableThinking) {
-    config.thinkingConfig = { thinkingBudget: 0 };
+  if (thinkingLevel) {
+    config.thinkingConfig = { thinkingLevel };
   }
   try {
     const response = await withTimeout(
@@ -86,7 +85,7 @@ export default async function handler(req: any, res: any) {
     return res.status(200).json({
       ok: true,
       hasApiKey: Boolean(process.env.GEMINI_API_KEY),
-      version: 'ocr-race-v2',
+      version: 'ocr-race-v3',
     });
   }
 
@@ -219,23 +218,30 @@ Return ONLY valid compact JSON:
 
     parts.push({ text: promptText });
 
-    const ai = new GoogleGenAI({ apiKey });
+    const ai = new GoogleGenAI({
+      apiKey,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    });
     const attemptLog: string[] = [];
     let winner: { model: string; text: string } | null = null;
 
-    // Wave 1: High-accuracy vision race (best Bengali handwriting & section structure on independent pools)
+    // Wave 1: High-accuracy free-tier vision race (LOW thinking for fast 3-7s OCR response without timeout)
     try {
       winner = await Promise.any([
-        callModel(ai, 'gemini-3-flash-preview', parts, 22000, false, attemptLog),
-        callModel(ai, 'gemini-2.5-flash', parts, 22000, true, attemptLog),
+        callModel(ai, 'gemini-4-hydrogen', parts, 24000, ThinkingLevel.LOW, attemptLog),
+        callModel(ai, 'gemini-3-flash-preview', parts, 24000, ThinkingLevel.LOW, attemptLog),
       ]);
     } catch {
-      // Wave 2: Fast resilience fallback across lighter pools if both primary pools are busy
+      // Wave 2: Fast resilience fallback across flash-lite & latest pools
       try {
         winner = await Promise.any([
-          callModel(ai, 'gemini-3.1-flash-lite-preview', parts, 20000, false, attemptLog),
-          callModel(ai, 'gemini-2.5-flash-lite', parts, 20000, false, attemptLog),
-          callModel(ai, 'gemini-flash-latest', parts, 20000, false, attemptLog),
+          callModel(ai, 'gemini-3.1-flash-lite', parts, 22000, ThinkingLevel.MINIMAL, attemptLog),
+          callModel(ai, 'gemini-3.1-flash-lite-preview', parts, 22000, ThinkingLevel.MINIMAL, attemptLog),
+          callModel(ai, 'gemini-flash-latest', parts, 22000, null, attemptLog),
         ]);
       } catch {
         winner = null;
