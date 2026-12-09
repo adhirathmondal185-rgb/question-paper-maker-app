@@ -19,6 +19,7 @@ import {
   Plus,
   Image as ImageIcon,
   ChevronLeft,
+  ChevronRight,
   Images,
   Award,
 } from 'lucide-react';
@@ -106,7 +107,16 @@ export const ScanPaperScreen: React.FC<ScanPaperScreenProps> = ({
     const files = e.target.files;
     if (!files || files.length === 0) return;
 
-    const fileArray = Array.from(files);
+    // Auto-sort multi-selected files in natural ascending order (e.g. IMG_133543 -> 133614 -> 133639 -> 133705)
+    // because Android/iOS photo pickers often return multi-selected files in reverse or arbitrary order
+    const fileArray = Array.from(files).sort((a, b) => {
+      const nameCmp = (a.name || '').localeCompare(b.name || '', undefined, {
+        numeric: true,
+        sensitivity: 'base',
+      });
+      if (nameCmp !== 0) return nameCmp;
+      return (a.lastModified || 0) - (b.lastModified || 0);
+    });
     const newItems: ImageItem[] = [];
 
     for (let index = 0; index < fileArray.length; index++) {
@@ -167,6 +177,23 @@ export const ScanPaperScreen: React.FC<ScanPaperScreenProps> = ({
         setActivePreviewIndex(Math.max(0, updated.length - 1));
       }
       return updated;
+    });
+  };
+
+  // Reorder a page left or right so teachers can confirm exact Page 1 -> Page 2 -> Page 3 order
+  const handleMoveImage = (index: number, direction: -1 | 1, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setImagesList((prev) => {
+      const target = index + direction;
+      if (target < 0 || target >= prev.length) return prev;
+      const copy = [...prev];
+      [copy[index], copy[target]] = [copy[target], copy[index]];
+      return copy;
+    });
+    setActivePreviewIndex((prevIdx) => {
+      if (prevIdx === index) return index + direction;
+      if (prevIdx === index + direction) return index;
+      return prevIdx;
     });
   };
 
@@ -238,10 +265,10 @@ export const ScanPaperScreen: React.FC<ScanPaperScreenProps> = ({
       const cleanExtractedText = (text: string, isMcq: boolean) => {
         if (!text) return '';
         let cleaned = text.trim();
-        // Remove redundant leading numbers like "1.", "1. (i)", "(i)", "১.", "২. (ক)", "Q1."
-        cleaned = cleaned.replace(/^(\d+|[১-৯]+|[a-zA-Z])\s*[\.\)]\s*(\([ivxlcdmIVXLCDMivx0-9a-zA-Zক-ঞ]+\))?\s*[-:]?\s*/, '');
-        cleaned = cleaned.replace(/^\([ivxlcdmIVXLCDMivx0-9a-zA-Zক-ঞ]+\)\s*[-:]?\s*/, '');
-        cleaned = cleaned.replace(/^(প্রশ্ন\s*[\d১-৯]+|Q\s*[\d১-৯]+)[:\.\s-]*/i, '');
+        // Remove redundant leading numbers like "1.", "1. (i)", "(i)", "১.", "২. (ক)", "(ট)", "Q1."
+        cleaned = cleaned.replace(/^(\d+|[০-৯]+|[a-zA-Z])\s*[\.\)]\s*(\([ivxlcdmIVXLCDM0-9a-zA-Zক-হ]+\))?\s*[-:]?\s*/, '');
+        cleaned = cleaned.replace(/^\([ivxlcdmIVXLCDM0-9a-zA-Zক-হ]+\)\s*[-:]?\s*/, '');
+        cleaned = cleaned.replace(/^(প্রশ্ন\s*[\d০-৯]+|Q\s*[\d০-৯]+)[:\.\s-]*/i, '');
         // If MCQ, strip trailing options like "– (a) 2 (b) 10 (c) 15 (d) কোনোটিই নয়" from question text
         if (isMcq) {
           cleaned = cleaned.replace(/[-–—]?\s*[\(\[]?[a-dA-Dক-ঘ১-৪][\.\)\]]\s+[^\(\[]+[\(\[]?[b-dB-Dখ-ঘ২-৪][\.\)\]][\s\S]*$/, '');
@@ -269,7 +296,7 @@ export const ScanPaperScreen: React.FC<ScanPaperScreenProps> = ({
         questionsMap[q.id] = q;
       });
 
-      // 1. First priority: Use original sections detected from the paper
+      // 1. First priority: Use original sections detected & ordered from the paper
       if (ocrResult.sections && ocrResult.sections.length > 0) {
         ocrResult.sections.forEach((sec, sIdx) => {
           const validIds = (sec.questionIndices || [])
@@ -282,6 +309,9 @@ export const ScanPaperScreen: React.FC<ScanPaperScreenProps> = ({
               title: sec.title || (isBn ? `বিভাগ ${sIdx + 1}` : `Section ${sIdx + 1}`),
               instructions: sec.instructions || '',
               questionIds: validIds,
+              attemptCount: sec.attemptCount && sec.attemptCount > 0 ? sec.attemptCount : undefined,
+              marksPerQuestion: sec.marksPerQuestion && sec.marksPerQuestion > 0 ? sec.marksPerQuestion : undefined,
+              customMarksFormula: sec.marksFormula && sec.marksFormula.trim() ? sec.marksFormula.trim() : undefined,
             });
           }
         });
@@ -695,8 +725,36 @@ export const ScanPaperScreen: React.FC<ScanPaperScreenProps> = ({
                     >
                       <Trash2 className="w-3 h-3" />
                     </button>
-                    <div className="absolute bottom-0 inset-x-0 bg-slate-900/70 text-white text-[8px] py-0.5 px-1 truncate text-center">
-                      {isBn ? `পাতা ${idx + 1}` : `Page ${idx + 1}`}
+                    <div className="absolute bottom-0 inset-x-0 bg-slate-900/80 text-white text-[8px] py-0.5 px-1 flex items-center justify-between gap-0.5">
+                      {imagesList.length > 1 ? (
+                        <button
+                          type="button"
+                          onClick={(e) => handleMoveImage(idx, -1, e)}
+                          disabled={idx === 0 || isScanning}
+                          className="p-0.5 rounded hover:bg-white/20 disabled:opacity-30 cursor-pointer"
+                          title={isBn ? 'বামে সরান' : 'Move Left'}
+                        >
+                          <ChevronLeft className="w-3 h-3" />
+                        </button>
+                      ) : (
+                        <span className="w-2" />
+                      )}
+                      <span className="truncate font-bold">
+                        {isBn ? `পাতা ${idx + 1}` : `Page ${idx + 1}`}
+                      </span>
+                      {imagesList.length > 1 ? (
+                        <button
+                          type="button"
+                          onClick={(e) => handleMoveImage(idx, 1, e)}
+                          disabled={idx === imagesList.length - 1 || isScanning}
+                          className="p-0.5 rounded hover:bg-white/20 disabled:opacity-30 cursor-pointer"
+                          title={isBn ? 'ডানে সরান' : 'Move Right'}
+                        >
+                          <ChevronRight className="w-3 h-3" />
+                        </button>
+                      ) : (
+                        <span className="w-2" />
+                      )}
                     </div>
                   </div>
                 );

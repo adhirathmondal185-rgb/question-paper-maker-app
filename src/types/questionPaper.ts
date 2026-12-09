@@ -163,9 +163,15 @@ export interface ExtractedOcrResult {
   confidenceNote: string;
   sections?: {
     title: string;
+    sectionNumber?: number | null;
+    isContinuation?: boolean;
     instructions?: string;
     marksFormula?: string;
+    attemptCount?: number;
+    marksPerQuestion?: number;
     questionIndices?: number[];
   }[];
-  questions: Omit<Question, 'id' | 'createdAt'>[];
+  questions: (Omit<Question, 'id' | 'createdAt'> & {
+    originalLabel?: string;
+  })[];
 }

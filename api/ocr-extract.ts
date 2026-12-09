@@ -141,18 +141,36 @@ export default async function handler(req: any, res: any) {
     }
 
     const promptText = `
-You are an expert OCR exam question extractor for Bengali and English handwritten or printed exam papers.
-Extract every question on this page accurately in order, preserving Bengali/English wording, math symbols, fractions, powers, MCQ options, and attempt limits.
+You are an expert OCR exam paper transcriber for Bengali and English handwritten or printed school question papers.
+Transcribe EVERY numbered section and EVERY sub-question on this single page in exact top-to-bottom order, preserving Bengali/English wording, math symbols, fractions (e.g. ১/১০০০, ৩ ৪/৫, ৯/১১ × ২২/৩৩), decimals, units, and MCQ options. Ignore crossed-out/scribbled-over mistakes.
 
 Context: Class=${classLevel}, Subject=${subject}
 ${rawText ? `Input raw text:\n${rawText}` : ''}
 
-Rules:
-1. Extract header fields if visible (empty string "" if not visible): detectedSchoolName, detectedSubHeader, detectedAddress, detectedPhone, detectedTeacherName, detectedExamName, detectedSubject, detectedClass, detectedFullMarks, detectedDuration, detectedInstructions.
-2. Set each question "type" to ONE of: "mcq", "very_short", "short", "long", "true_false", "fill_blank".
-3. Do NOT include leading question numbers (1., ১., (i), (ক)) inside "text", and do NOT repeat MCQ options inside "text".
-4. NEVER expand single-word vocabulary items into full sentences; keep exact words written.
-5. Preserve attempt counts like "(৫টি)" or "(যেকোনো দশটি)" in section titles.
+CRITICAL STRUCTURE RULES (MUST FOLLOW STRICTLY):
+1. MAIN SECTION HEADINGS vs SUB-QUESTIONS:
+   - Main numbered headings like "১. নীচের প্রশ্নগুলির উত্তর দাও (যেকোনো পাঁচটি) ১×৫=৫", "২. নীচের প্রশ্নগুলির উত্তর দাও (যেকোনো চারটি) ২×৪=৮", "৩. ...", "৪. ...", "৫. নীচের প্রশ্নগুলির গণিতের ভাষায় সমাধান করো (আটটি) ৪×৮=৩২", "৬. ...", "বিভাগ ক", "Section A" are ALWAYS entries in "sections[]", NEVER inside "questions[]"!
+   - Sub-questions like (ক), (খ), (গ), (ঘ), (ঙ), (চ), (ছ), (জ), (ঝ) or (a), (b), (i), (ii) belong inside "questions[]".
+   - NEVER put a line containing "নিচের প্রশ্নগুলির উত্তর দাও", "নীচের প্রশ্নগুলির", "সমাধান করো (যেকোনো ...)", or a marks formula like "৩×৬=১৮" / "৫×৩=১৫" into "questions[]"! That line MUST start a new object in "sections[]".
+2. CONTINUATION AT TOP OF PAGE:
+   - If the top of this page starts directly with sub-questions like (গ), (খ), (ঘ), (ঝ) WITHOUT a main numbered section header above them, group those top questions into the FIRST entry of "sections[]" with:
+     "isContinuation": true, "sectionNumber": null, "title": "", "marksFormula": ""
+   - NEVER invent a fake title like "গণিত" or "Math" or "Section 1" for continuation questions!
+3. SECTION NUMBERS & MARKS FORMULAS:
+   - For every real numbered section heading, set:
+     - "sectionNumber": integer (e.g. 1 for ১., 2 for ২., 3 for ৩., 4 for ৪., 5 for ৫., 6 for ৬.)
+     - "isContinuation": false
+     - "title": clean heading WITH section number and attempt count, e.g. "৪. নিচের প্রশ্নগুলির উত্তর দাও (যেকোনো ছয়টি)" — DO NOT append the marks formula "৩×৬=১৮" at the end of "title".
+     - "marksFormula": e.g. "৩ × ৬ = ১৮" (or "" if none written)
+     - "marksPerQuestion": per-question mark integer (for "৪×৮=৩২" or "৪ × ৮ = ৩২", per-question mark is 4; for "৫×৩=১৫", per-question mark is 5; for "১×৫=৫", per-question mark is 1).
+     - "attemptCount": how many questions to attempt (e.g. 8 for "আটটি" / "৪×৮=৩২", 3 for "তিনটি" / "৫×৩=১৫", 6 for "ছয়টি" / "৩×৬=১৮").
+   - Set EVERY question's "marks" inside that section to "marksPerQuestion" (e.g. 4, NOT the total 32!). NEVER put the section total marks (like 15, 18, 24, 32, 36) as an individual question's "marks".
+4. SUB-QUESTION LABELS & CLEAN TEXT:
+   - For each question, save its written sub-label in "originalLabel" (e.g. "ক", "খ", "গ", "ঘ", "ঙ", "চ", "ছ", "জ", "ঝ", "a", "b", "i", "1"), and DO NOT include the leading label inside "text".
+   - Set "type" to ONE of: "mcq", "very_short", "short", "long", "true_false", "fill_blank". Do NOT repeat MCQ options inside "text".
+   - NEVER expand single-word vocabulary items into full sentences; keep exact words written.
+   - Read numbers and decimals carefully (check leading digits like ১৩২.০৭, ৬২.৫০৬, ৬৭.০০২, ৪১২.৮).
+5. Extract header fields ONLY if visible at the top of this page (otherwise empty string "" / 0): detectedSchoolName, detectedSubHeader, detectedAddress, detectedPhone, detectedTeacherName, detectedExamName, detectedSubject, detectedClass, detectedFullMarks, detectedDuration, detectedInstructions.
 6. Leave "rawExtractedText" as empty string "" for fast response.
 
 Return ONLY valid compact JSON:
@@ -163,9 +181,9 @@ Return ONLY valid compact JSON:
   "detectedPhone": "",
   "detectedTeacherName": "",
   "detectedExamName": "",
-  "detectedSubject": "${subject}",
-  "detectedClass": "${classLevel}",
-  "detectedFullMarks": 50,
+  "detectedSubject": "",
+  "detectedClass": "",
+  "detectedFullMarks": 0,
   "detectedDuration": "",
   "detectedInstructions": [],
   "rawExtractedText": "",
@@ -174,13 +192,18 @@ Return ONLY valid compact JSON:
   "sections": [
     {
       "title": "",
+      "sectionNumber": 1,
+      "isContinuation": false,
       "instructions": "",
       "marksFormula": "",
+      "attemptCount": 0,
+      "marksPerQuestion": 0,
       "questionIndices": [0]
     }
   ],
   "questions": [
     {
+      "originalLabel": "ক",
       "text": "",
       "type": "short",
       "marks": 1,
@@ -200,20 +223,19 @@ Return ONLY valid compact JSON:
     const attemptLog: string[] = [];
     let winner: { model: string; text: string } | null = null;
 
-    // Wave 1: Race fast independent serving pools in parallel (first healthy pool wins immediately!)
+    // Wave 1: High-accuracy vision race (best Bengali handwriting & section structure on independent pools)
     try {
       winner = await Promise.any([
-        callModel(ai, 'gemini-2.5-flash-lite', parts, 24000, false, attemptLog),
-        callModel(ai, 'gemini-3.1-flash-lite-preview', parts, 24000, false, attemptLog),
-        callModel(ai, 'gemini-3-flash-preview', parts, 24000, false, attemptLog),
+        callModel(ai, 'gemini-3-flash-preview', parts, 22000, false, attemptLog),
+        callModel(ai, 'gemini-2.5-flash', parts, 22000, true, attemptLog),
       ]);
     } catch {
-      // Wave 2 fallback: race standard flash pools
+      // Wave 2: Fast resilience fallback across lighter pools if both primary pools are busy
       try {
         winner = await Promise.any([
-          callModel(ai, 'gemini-2.5-flash', parts, 26000, true, attemptLog),
-          callModel(ai, 'gemini-flash-lite-latest', parts, 26000, false, attemptLog),
-          callModel(ai, 'gemini-flash-latest', parts, 26000, false, attemptLog),
+          callModel(ai, 'gemini-3.1-flash-lite-preview', parts, 20000, false, attemptLog),
+          callModel(ai, 'gemini-2.5-flash-lite', parts, 20000, false, attemptLog),
+          callModel(ai, 'gemini-flash-latest', parts, 20000, false, attemptLog),
         ]);
       } catch {
         winner = null;

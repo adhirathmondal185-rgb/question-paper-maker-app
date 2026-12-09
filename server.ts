@@ -518,8 +518,12 @@ Instructions:
    - Carefully transcribe all powers and algebraic terms (e.g., a^2, b^2, 4m^2, (x^2y)^2, 4(ad - bc)^2). Never miss carets or parentheses.
    - FRACTIONS (ভগ্নাংশ): Whenever a fraction appears (e.g. a over b), always write compound numerators or denominators inside parentheses around '/', such as (3x + 1)/16, 1/(4x^2), 1/(m - 2)^2, (2^3 × 3^9)/(3^6 × 6^3), or \frac{numerator}{denominator}.
    - SQUARE ROOTS (বর্গমূল / রুট √): Always wrap the entire expression under the radical bar inside parentheses after √, e.g. √(32.49), √(x^2 + y^2), √(169), so all digits and terms under the root bar stay inside the root.
-13. SECTION TITLES & INSTRUCTIONS DEDUPLICATION:
-   - If the section title already describes the type or already contains choice count like '(যেকোনো পাঁচটি)' or '(৫টি)' (e.g., '৩. নীচের প্রশ্নগুলির উত্তর দাও (যেকোনো পাঁচটি)'), DO NOT repeat redundant phrases like 'যেকোনো পাঁচটি প্রশ্নের উত্তর দাও' or 'সংক্ষেপে সঠিক উত্তর দাও' in the 'instructions' field; leave 'instructions' as \"\".
+13. SECTION TITLES, CONTINUATIONS & STRICT SEPARATION:
+   - Main numbered headings like "১. নীচের প্রশ্নগুলির উত্তর দাও (যেকোনো পাঁচটি) ১×৫=৫", "৪. ...", "৫. নীচের প্রশ্নগুলির গণিতের ভাষায় সমাধান করো (আটটি) ৪×৮=৩২", "৬. ..." MUST ALWAYS start a NEW entry in "sections[]", NEVER be placed inside "questions[]"!
+   - If the top of a page starts directly with sub-questions like (খ), (গ), (ঘ), (ঝ) without a main numbered section heading above them, group them into a section with "isContinuation": true, "sectionNumber": null, "title": "", "marksFormula": "" — NEVER invent a generic title like "গণিত" or "Math".
+   - Do NOT repeat the marks formula (like "১×৫=৫") at the end of "title"; put it in "marksFormula", set "marksPerQuestion" to per-question marks (e.g. 4 for ৪×৮=৩২, NOT 32), and set each question's "marks" to per-question marks.
+   - Save each question's written sub-label (e.g. "ক", "খ", "গ", "ঝ", "a", "i") in "originalLabel", and keep "text" clean without leading labels.
+   - If the section title already contains choice count like '(যেকোনো পাঁচটি)' or '(৫টি)', leave 'instructions' as "".
 
 Strictly return valid JSON matching this schema:
 {
@@ -529,25 +533,30 @@ Strictly return valid JSON matching this schema:
   "detectedPhone": "Phone or mobile number if visible, else empty string \"\"",
   "detectedTeacherName": "Teacher name if visible, else empty string \"\"",
   "detectedExamName": "Exam title if visible or empty string",
-  "detectedSubject": "Subject if visible",
-  "detectedClass": "Clean class level e.g. VIII or 10 without dashes",
-  "detectedFullMarks": 70,
-  "detectedDuration": "2.5 Hours",
+  "detectedSubject": "Subject if visible or empty string",
+  "detectedClass": "Clean class level e.g. IV or VIII or 10 without dashes, else empty string",
+  "detectedFullMarks": 0,
+  "detectedDuration": "Duration if visible or empty string",
   "detectedInstructions": ["Instruction 1", "Instruction 2"],
-  "rawExtractedText": "Full text as seen in the document",
+  "rawExtractedText": "",
   "confidence": "high" | "medium" | "low",
   "confidenceNote": "Teacher guidance note",
   "sections": [
     {
-      "title": "Section title as printed (e.g. ১. সঠিক উত্তরটি নির্বাচন করো / ক-বিভাগ)",
+      "title": "Clean section title WITH section number & attempt count, WITHOUT trailing marks formula",
+      "sectionNumber": 1,
+      "isContinuation": false,
       "instructions": "Instructions for this section or empty string",
-      "marksFormula": "Formula as printed (e.g. 1×6=6 or 2×7=14)",
+      "marksFormula": "Formula as printed (e.g. ১ × ৫ = ৫ or ৪ × ৮ = ৩২)",
+      "attemptCount": 5,
+      "marksPerQuestion": 1,
       "questionIndices": [0, 1, 2]
     }
   ],
   "questions": [
     {
-      "text": "Clean question text without redundant leading 1. (i) or trailing options",
+      "originalLabel": "ক",
+      "text": "Clean question text without redundant leading (ক) / 1. or trailing options",
       "type": "mcq" | "very_short" | "short" | "long" | "true_false" | "fill_blank",
       "marks": 1,
       "options": ["Option A", "Option B", "Option C", "Option D"],
