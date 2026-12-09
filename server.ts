@@ -350,9 +350,7 @@ async function generateWithFallback(
   // Use high-availability models with priority on fast, stable ones
   const candidateModels = [
     'gemini-4-hydrogen',
-    'gemini-3-flash-preview',
     'gemini-3.1-flash-lite',
-    'gemini-flash-latest',
   ];
 
   let lastError: any = null;

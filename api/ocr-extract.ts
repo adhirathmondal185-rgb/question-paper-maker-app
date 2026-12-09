@@ -85,7 +85,7 @@ export default async function handler(req: any, res: any) {
     return res.status(200).json({
       ok: true,
       hasApiKey: Boolean(process.env.GEMINI_API_KEY),
-      version: 'ocr-race-v3',
+      version: 'ocr-race-v4',
     });
   }
 
@@ -228,30 +228,43 @@ Return ONLY valid compact JSON:
     });
     const attemptLog: string[] = [];
     let winner: { model: string; text: string } | null = null;
+    const startedAt = Date.now();
+    const maxTotalMs = 48000; // Safely inside Vercel 60s maxDuration
+    const maxPasses = 4;
 
-    // Wave 1: High-accuracy free-tier vision race (LOW thinking for fast 3-7s OCR response without timeout)
-    try {
-      winner = await Promise.any([
-        callModel(ai, 'gemini-4-hydrogen', parts, 24000, ThinkingLevel.LOW, attemptLog),
-        callModel(ai, 'gemini-3-flash-preview', parts, 24000, ThinkingLevel.LOW, attemptLog),
-      ]);
-    } catch {
-      // Wave 2: Fast resilience fallback across flash-lite & latest pools
+    // Race both active free-tier pools in parallel with multi-pass backoff to sail past transient 503 spikes
+    for (let pass = 1; pass <= maxPasses; pass++) {
+      const remainingMs = maxTotalMs - (Date.now() - startedAt);
+      if (remainingMs < 7000) break;
+      const perPassTimeout = Math.min(18000, remainingMs - 1000);
+
       try {
         winner = await Promise.any([
-          callModel(ai, 'gemini-3.1-flash-lite', parts, 22000, ThinkingLevel.MINIMAL, attemptLog),
-          callModel(ai, 'gemini-3.1-flash-lite-preview', parts, 22000, ThinkingLevel.MINIMAL, attemptLog),
-          callModel(ai, 'gemini-flash-latest', parts, 22000, null, attemptLog),
+          callModel(ai, 'gemini-4-hydrogen', parts, perPassTimeout, ThinkingLevel.LOW, attemptLog),
+          callModel(ai, 'gemini-3.1-flash-lite', parts, perPassTimeout, ThinkingLevel.MINIMAL, attemptLog),
         ]);
+        if (winner && winner.text) break;
       } catch {
-        winner = null;
+        // Stop retrying immediately if API key itself is invalid (401/403)
+        const latestLog = attemptLog.slice(-2).join(',');
+        if (latestLog.includes(':401') || latestLog.includes(':403')) {
+          break;
+        }
+        if (pass < maxPasses) {
+          const backoffMs = Math.min(3000, pass * 1100 + Math.floor(Math.random() * 400));
+          if (Date.now() - startedAt + backoffMs + 7000 < maxTotalMs) {
+            await new Promise((r) => setTimeout(r, backoffMs));
+          } else {
+            break;
+          }
+        }
       }
     }
 
     if (!winner || !winner.text) {
       const diag = attemptLog.join(', ');
-      const hasAuthIssue = diag.includes(':400') || diag.includes(':401') || diag.includes(':403');
-      const hasQuotaIssue = diag.includes(':429');
+      const hasAuthIssue = diag.includes(':401') || diag.includes(':403');
+      const hasQuotaIssue = diag.includes(':429') && !diag.includes(':503');
       return res.status(hasQuotaIssue ? 429 : hasAuthIssue ? 403 : 503).json({
         error: hasAuthIssue
           ? `Vercel-এ দেওয়া GEMINI_API_KEY সঠিক নয় বা অকার্যকর (${diag})।`

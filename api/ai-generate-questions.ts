@@ -77,33 +77,34 @@ Return valid JSON:
         },
       },
     });
-    const models: { id: string; thinkingLevel: ThinkingLevel | null }[] = [
+    const models: { id: string; thinkingLevel: ThinkingLevel }[] = [
       { id: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.LOW },
-      { id: 'gemini-3-flash-preview', thinkingLevel: ThinkingLevel.LOW },
       { id: 'gemini-3.1-flash-lite', thinkingLevel: ThinkingLevel.MINIMAL },
-      { id: 'gemini-3.1-flash-lite-preview', thinkingLevel: ThinkingLevel.MINIMAL },
-      { id: 'gemini-flash-latest', thinkingLevel: null },
     ];
     let outputText = '';
     let lastError: any = null;
 
-    for (const m of models) {
+    for (let pass = 1; pass <= 3 && !outputText; pass++) {
       try {
-        const config: any = { responseMimeType: 'application/json' };
-        if (m.thinkingLevel) {
-          config.thinkingConfig = { thinkingLevel: m.thinkingLevel };
-        }
-        const response = await ai.models.generateContent({
-          model: m.id,
-          contents: promptText,
-          config,
-        });
-        if (response?.text) {
-          outputText = response.text;
-          break;
-        }
+        outputText = await Promise.any(
+          models.map(async (m) => {
+            const response = await ai.models.generateContent({
+              model: m.id,
+              contents: promptText,
+              config: {
+                responseMimeType: 'application/json',
+                thinkingConfig: { thinkingLevel: m.thinkingLevel },
+              },
+            });
+            if (!response?.text) throw new Error(`${m.id}:empty`);
+            return response.text;
+          })
+        );
       } catch (err: any) {
         lastError = err;
+        if (pass < 3) {
+          await new Promise((r) => setTimeout(r, pass * 1200));
+        }
       }
     }
 

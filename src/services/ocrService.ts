@@ -44,7 +44,7 @@ async function callSingleOcrBatch(
   classLevel: string,
   subject: string
 ): Promise<ExtractedOcrResult> {
-  const maxAttempts = 2;
+  const maxAttempts = 4;
   let lastError: Error | null = null;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
@@ -76,7 +76,7 @@ async function callSingleOcrBatch(
         const rawErr = errData.details || errData.error || `Server error (${response.status})`;
         const isTransient = response.status === 503 || response.status === 504 || response.status === 429;
         if (isTransient && attempt < maxAttempts) {
-          await new Promise((r) => setTimeout(r, 1500));
+          await new Promise((r) => setTimeout(r, attempt * 1800));
           continue;
         }
         throw new Error(rawErr);
@@ -91,9 +91,15 @@ async function callSingleOcrBatch(
       lastError = err instanceof Error ? err : new Error(String(err));
       const msg = lastError.message || '';
       const isTransient =
-        msg.includes('503') || msg.includes('504') || msg.includes('high demand') || msg.includes('UNAVAILABLE');
+        msg.includes('503') ||
+        msg.includes('504') ||
+        msg.includes('429') ||
+        msg.includes('ব্যস্ত') ||
+        msg.includes('timeout') ||
+        msg.includes('high demand') ||
+        msg.includes('UNAVAILABLE');
       if (isTransient && attempt < maxAttempts) {
-        await new Promise((r) => setTimeout(r, 1500));
+        await new Promise((r) => setTimeout(r, attempt * 1800));
         continue;
       }
       throw lastError;
@@ -689,6 +695,10 @@ export async function extractQuestionsFromImages(
     for (let i = 0; i < images.length; i++) {
       if (onPageProgress) {
         onPageProgress(i + 1, images.length);
+      }
+      if (i > 0) {
+        // Brief pause between consecutive pages to avoid burst 503/429 spikes on free-tier keys
+        await new Promise((r) => setTimeout(r, 700));
       }
       const singleRes = await callSingleOcrBatch(endpoint, [images[i]], classLevel, subject);
       pageResults.push(singleRes);
